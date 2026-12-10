@@ -28,6 +28,7 @@ Gratis y sin servidor: todo corre en la cuenta de Google que lo instala.
 | Página pública + formulario | `https://dubedition.es/eventos/expo-aspar-circuit/` |
 | Panel de admisión (clave ADMIN) | `https://dubedition.es/eventos/expo-aspar-circuit/admin/` |
 | Check-in en puerta (clave STAFF o ADMIN) | `https://dubedition.es/eventos/expo-aspar-circuit/checkin/` |
+| **Panel general** (eventos, club, empresas, pedidos, ajustes · clave ADMIN) | `https://dubedition.es/admin/` |
 
 ## Flujo
 
@@ -50,3 +51,14 @@ Gratis y sin servidor: todo corre en la cuenta de Google que lo instala.
 - Las fotos se comparten "con enlace" para verse en el panel. Si la cuenta es de Workspace y lo bloquea,
   se ven igualmente estando logueado con la cuenta propietaria.
 - Datos personales: la hoja es privada de la cuenta del club. Bórralas cuando termine el evento.
+
+
+## Panel general /admin/ (club · empresas · pedidos)
+
+- Los formularios de `/unete/` llaman a `joinClub` y `collab` (antes iban a Formspree).
+- Cada envío se guarda en la hoja (pestañas **Solicitudes club**, **Colaboraciones**, **Pedidos**), avisa por correo a los
+  administradores y manda una confirmación a quien lo rellena. Todo sale desde `info@dubedition.es`.
+- A quién se avisa se configura en el panel → **Ajustes** (se guarda en Script Properties `NOTIFY_CLUB`, `NOTIFY_EMPRESAS`,
+  `NOTIFY_PEDIDOS`; nunca en este código, que es público).
+- `order` queda preparado para la futura tienda online.
+- Los envíos antiguos de Formspree (jun–dic 2026) se importaron con `crmImport` (origen *Formspree (importado)*).

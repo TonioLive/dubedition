@@ -3,5 +3,6 @@ Allow: /
 Disallow: /eventos/expo-aspar-circuit/admin/
 Disallow: /eventos/expo-aspar-circuit/checkin/
 Disallow: /apps-script/
+Disallow: /admin/
 
 Sitemap: https://dubedition.es/sitemap.xml
