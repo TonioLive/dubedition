@@ -438,3 +438,9 @@ html:has(.event-popup[open]){overflow:hidden}
 .countdown-popup{display:flex;margin:0 0 14px;padding:12px 14px}
 .countdown-popup .cd-clock b{font-size:34px}
 .expo-form.is-closed{opacity:.55}
+
+/* Formularios /unete/ */
+.join-form .form-title{margin:10px 0 -4px}
+.join-form .field-label small{font-weight:400;color:var(--muted)}
+.join-form select{width:100%}
+.join-form button[type=submit]:disabled{opacity:.6;cursor:wait}

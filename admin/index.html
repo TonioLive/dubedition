@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<title>Panel de administración · Dub Edition</title>
+<link rel="icon" href="../favicon.ico">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../eventos/expo-aspar-circuit/panel.css">
+<link rel="stylesheet" href="admin.css">
+<script defer src="../assets/js/dub-api.js"></script>
+<script defer src="admin.js"></script>
+</head>
+<body class="panel">
+<header class="panel-header">
+  <a href="../"><img src="../assets/dub-edition-logo-white-sm.png" alt="Dub Edition" width="640" height="114"></a>
+  <span class="panel-title">Panel de administración</span>
+  <div id="headerActions" hidden>
+    <a class="p-btn small" id="sheetLink" target="_blank" rel="noopener">📊 Hoja</a>
+    <button class="p-btn small" id="logout" type="button">Salir</button>
+  </div>
+</header>
+
+<main class="panel-main">
+  <form id="login" class="form-card panel-login">
+    <h1>Panel Dub Edition</h1>
+    <p>Eventos, check-in, solicitudes para el club, empresas y pedidos en un solo sitio. Entra con la clave de administrador.</p>
+    <label>Clave<input id="key" type="password" autocomplete="current-password" required></label>
+    <button class="btn btn-primary" type="submit">ENTRAR</button>
+    <p id="loginMsg" class="form-status is-error"></p>
+  </form>
+
+  <section id="app" hidden>
+    <nav class="adm-tabs" id="tabs" aria-label="Secciones">
+      <button data-view="resumen" type="button">Resumen</button>
+      <button data-view="eventos" type="button">Eventos <i data-badge="eventos"></i></button>
+      <button data-view="club" type="button">Club <i data-badge="club"></i></button>
+      <button data-view="empresas" type="button">Empresas <i data-badge="empresas"></i></button>
+      <button data-view="pedidos" type="button">Pedidos <i data-badge="pedidos"></i></button>
+      <button data-view="ajustes" type="button">Ajustes</button>
+    </nav>
+    <div id="notice" class="notice" role="status"></div>
+    <div id="view"></div>
+  </section>
+</main>
+<div id="lightbox" class="lightbox" hidden><img alt=""></div>
+</body>
+</html>

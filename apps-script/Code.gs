@@ -176,6 +176,15 @@ function doPost(e) {
       case 'pdf':        requireRole_(body.key, 'admin'); return json_(pdfFor_(body.id));
       case 'checkin':    requireRole_(body.key, 'staff'); return json_(checkin_(body.token, body.id, body.undo));
       case 'attendance': requireRole_(body.key, 'staff'); return json_(attendance_());
+      // ---- Club / colaboraciones / pedidos (panel /admin/) ----
+      case 'joinClub':   return json_(crmCreate_('club', body));
+      case 'collab':     return json_(crmCreate_('empresas', body));
+      case 'order':      return json_(crmCreate_('pedidos', body));
+      case 'crmList':    requireRole_(body.key, 'admin'); return json_(crmList_());
+      case 'crmUpdate':  requireRole_(body.key, 'admin'); return json_(crmUpdate_(body.type, body.id, body.estado, body.notas));
+      case 'crmDelete':  requireRole_(body.key, 'admin'); return json_(crmDelete_(body.type, body.id));
+      case 'crmImport':  requireRole_(body.key, 'admin'); return json_(crmImport_(body.type, body.rows));
+      case 'crmSettings':requireRole_(body.key, 'admin'); return json_(crmSettings_(body.set));
       default: return json_({ ok: false, error: 'Acción desconocida.' });
     }
   } catch (err) {
@@ -979,3 +988,271 @@ function randomKey_(n) {
   for (let i = 0; i < n; i++) s += chars[Math.floor(Math.random() * chars.length)];
   return s;
 }
+
+/* =========================================================
+   CLUB · COLABORACIONES · PEDIDOS  (panel general /admin/)
+   Cada tipo tiene su pestaña en la misma hoja de cálculo.
+   Los correos de aviso a administradores se configuran en el
+   panel (Ajustes) y se guardan en Script Properties, nunca en este código.
+   ========================================================= */
+const CRM = {
+  club: {
+    sheet: 'Solicitudes club', prefix: 'SOC', label: 'solicitud para entrar en el club',
+    states: ['Nueva', 'Contactado', 'Aceptado', 'Rechazado'],
+    cols: [['ID', 'id'], ['Fecha', 'fecha'], ['Estado', 'estado'], ['Nombre', 'nombre'], ['Apellidos', 'apellidos'],
+      ['Teléfono', 'telefono'], ['Email', 'email'], ['Instagram', 'instagram'], ['Edad', 'edad'], ['Localidad', 'localidad'],
+      ['Marca', 'marca'], ['Modelo', 'modelo'], ['Año', 'ano'], ['Tipo de proyecto', 'tipo'], ['Ha venido a KDD', 'kdd'],
+      ['Cómo nos conoció', 'conocio'], ['Modificaciones', 'mods'], ['Qué aporta al club', 'aporta'], ['Fotos (IDs)', 'fotos'],
+      ['Origen', 'origen'], ['Notas', 'notas'], ['Actualizado', 'actualizado']],
+    required: ['nombre', 'telefono', 'email', 'instagram', 'marca', 'modelo', 'tipo', 'mods'],
+    photos: 3, folderProp: 'CLUB_FOLDER_ID', folderName: 'DUB EDITION · Solicitudes club · Fotos'
+  },
+  empresas: {
+    sheet: 'Colaboraciones', prefix: 'EMP', label: 'propuesta de colaboración',
+    states: ['Nueva', 'En conversación', 'Acuerdo', 'Descartada'],
+    cols: [['ID', 'id'], ['Fecha', 'fecha'], ['Estado', 'estado'], ['Empresa', 'empresa'], ['Sector', 'sector'],
+      ['Representante', 'representante'], ['Cargo', 'cargo'], ['Teléfono', 'telefono'], ['Email', 'email'], ['Web', 'web'],
+      ['Instagram', 'instagram'], ['Localidad', 'localidad'], ['Tipo de colaboración', 'tipo'], ['Presupuesto / aportación', 'presupuesto'],
+      ['Mensaje', 'mensaje'], ['Origen', 'origen'], ['Notas', 'notas'], ['Actualizado', 'actualizado']],
+    required: ['empresa', 'representante', 'telefono', 'email', 'tipo', 'mensaje']
+  },
+  pedidos: {
+    sheet: 'Pedidos', prefix: 'PED', label: 'pedido',
+    states: ['Pendiente de pago', 'Pagado', 'Preparado', 'Entregado', 'Cancelado'],
+    cols: [['ID', 'id'], ['Fecha', 'fecha'], ['Estado', 'estado'], ['Nombre', 'nombre'], ['Teléfono', 'telefono'], ['Email', 'email'],
+      ['Instagram', 'instagram'], ['Productos', 'productos'], ['Subtotal', 'subtotal'], ['Envío', 'envio'], ['Total', 'total'],
+      ['Método de pago', 'pago'], ['Entrega', 'entrega'], ['Dirección', 'direccion'], ['Comentarios', 'comentarios'],
+      ['Origen', 'origen'], ['Notas', 'notas'], ['Actualizado', 'actualizado']],
+    required: ['nombre', 'telefono', 'email', 'productos']
+  }
+};
+const CRM_ADMIN_URL = 'https://dubedition.es/admin/';
+
+function crmDef_(type) { return CRM[type] || fail_('Tipo no válido.'); }
+function crmSheet_(type) {
+  const def = crmDef_(type);
+  const ss = SpreadsheetApp.openById(prop_('SHEET_ID'));
+  let sh = ss.getSheetByName(def.sheet);
+  const heads = def.cols.map(c => c[0]);
+  if (!sh) {
+    sh = ss.insertSheet(def.sheet);
+    sh.getRange(1, 1, 1, heads.length).setValues([heads]).setFontWeight('bold').setBackground('#000000').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 3, 2000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(def.states, true).build());
+  } else {
+    const cur = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0];
+    if (heads.some((h, i) => cur[i] !== h)) sh.getRange(1, 1, 1, heads.length).setValues([heads]);
+  }
+  return sh;
+}
+function crmRows_(type) {
+  const def = crmDef_(type), sh = crmSheet_(type), n = sh.getLastRow() - 1;
+  const vals = n > 0 ? sh.getRange(2, 1, n, def.cols.length).getValues() : [];
+  return { sh, def, vals };
+}
+function crmObj_(def, r) {
+  const o = {};
+  def.cols.forEach((c, i) => { const v = r[i]; o[c[1]] = v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : v); });
+  if (o.fotos !== undefined) o.fotos = String(o.fotos || '').split(',').filter(Boolean);
+  return o;
+}
+function cleanML_(v, max) { return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max); }
+function crmSafe_(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
+
+/** Alta desde la web (público) */
+function crmCreate_(type, b) {
+  if (b.website) return { ok: true }; // honeypot anti-spam
+  const def = crmDef_(type);
+  if (!b.privacidad) return { ok: false, error: 'Debes aceptar el tratamiento de tus datos para enviar el formulario.' };
+  const max = { mods: 2500, mensaje: 3000, aporta: 1200, productos: 3000, direccion: 300, comentarios: 1000 };
+  const d = {};
+  def.cols.forEach(c => { const k = c[1]; if (['id', 'fecha', 'estado', 'fotos', 'origen', 'notas', 'actualizado'].indexOf(k) < 0) d[k] = max[k] ? cleanML_(b[k], max[k]) : clean_(b[k], 160); });
+  if (d.email) d.email = d.email.toLowerCase();
+  if (d.instagram) d.instagram = normalizeIg_(d.instagram);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email || '')) return { ok: false, error: 'El email no es válido.' };
+  if (d.telefono && d.telefono.replace(/\D/g, '').length < 9) return { ok: false, error: 'El teléfono no es válido.' };
+  for (const k of def.required) if (!d[k]) return { ok: false, error: 'Falta completar un campo obligatorio (' + k + ').' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let obj;
+  try {
+    const { sh, vals } = crmRows_(type);
+    const iE = def.cols.findIndex(c => c[1] === 'email'), iF = 1;
+    const recent = vals.some(r => String(r[iE]).toLowerCase() === d.email && r[iF] instanceof Date && Date.now() - r[iF].getTime() < 10 * 60 * 1000);
+    if (recent) return { ok: false, error: 'Ya hemos recibido tu formulario hace un momento. ¡Gracias!' };
+    const next = vals.reduce((m, r) => Math.max(m, parseInt(String(r[0]).replace(/\D/g, ''), 10) || 0), 0) + 1;
+    d.id = def.prefix + '-' + ('0000' + next).slice(-4);
+    d.fecha = new Date();
+    d.estado = def.states[0];
+    d.origen = 'Web';
+    if (def.photos && Array.isArray(b.photos) && b.photos.length) d.fotos = crmPhotos_(def, d, b.photos).join(',');
+    sh.appendRow(def.cols.map(c => crmSafe_(d[c[1]] === undefined ? '' : d[c[1]])));
+    SpreadsheetApp.flush();
+    obj = crmObj_(def, def.cols.map(c => d[c[1]] === undefined ? '' : d[c[1]]));
+  } finally { lock.releaseLock(); }
+
+  try { crmNotifyAdmins_(type, obj); } catch (err) { console.error('Aviso admins: ' + err); }
+  try { crmConfirm_(type, obj); } catch (err) { console.error('Confirmación: ' + err); }
+  return { ok: true, id: obj.id };
+}
+
+function crmPhotos_(def, d, photos) {
+  const p = PropertiesService.getScriptProperties();
+  let fid = p.getProperty(def.folderProp);
+  if (!fid) { fid = DriveApp.createFolder(def.folderName).getId(); p.setProperty(def.folderProp, fid); }
+  const folder = DriveApp.getFolderById(fid).createFolder(d.id + ' · ' + d.nombre + ' · ' + d.marca + ' ' + d.modelo);
+  const ids = [];
+  photos.slice(0, def.photos).forEach((ph, i) => {
+    const m = /^data:(image\/(jpeg|png|webp|heic|heif));base64,(.+)$/.exec((ph && ph.data) || '');
+    if (!m) return;
+    const bytes = Utilities.base64Decode(m[3]);
+    if (bytes.length > CFG.MAX_PHOTO_BYTES) return;
+    const f = folder.createFile(Utilities.newBlob(bytes, m[1], d.id + '-' + (i + 1) + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
+    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+    ids.push(f.getId());
+  });
+  return ids;
+}
+
+/* ---------- Ajustes: a quién avisar ---------- */
+function crmRecipients_(type) {
+  const raw = PropertiesService.getScriptProperties().getProperty('NOTIFY_' + type.toUpperCase()) || CFG.REPLY_TO;
+  return raw.split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x));
+}
+function crmSettings_(set) {
+  const p = PropertiesService.getScriptProperties();
+  if (set && typeof set === 'object') {
+    Object.keys(CRM).forEach(t => {
+      if (set[t] === undefined) return;
+      const list = String(set[t]).split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+      const bad = list.filter(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x));
+      if (bad.length) fail_('Correo no válido: ' + bad.join(', '));
+      p.setProperty('NOTIFY_' + t.toUpperCase(), list.join(','));
+    });
+  }
+  const out = {};
+  Object.keys(CRM).forEach(t => (out[t] = crmRecipients_(t)));
+  return { ok: true, notify: out, from: CFG.FROM };
+}
+
+/* ---------- Correos ---------- */
+function crmMail_(to, subject, html, replyTo) {
+  const opts = { htmlBody: html, name: CFG.SENDER_NAME, replyTo: replyTo || CFG.REPLY_TO };
+  if (CFG.FROM && GmailApp.getAliases().indexOf(CFG.FROM) >= 0) opts.from = CFG.FROM;
+  else if (CFG.REQUIRE_FROM) throw new Error('Correo no enviado: falta configurar ' + CFG.FROM + ' en Gmail (Enviar como).');
+  GmailApp.sendEmail(to, subject, stripHtml_(html), opts);
+}
+function crmLayout_(kicker, title, inner, cta, foot) {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light only"></head>
+  <body style="margin:0;padding:0;background:#f2f2f2;font-family:Arial,Helvetica,sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2"><tr><td align="center" style="padding:28px 12px">
+   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#ffffff;border:1px solid #e3e3e3;border-radius:20px">
+    <tr><td style="padding:30px 30px 6px;text-align:center">
+      <img src="${CFG.LOGO_MAIL}" alt="Dub Edition VLC" width="210" style="max-width:210px;height:auto">
+      <p style="margin:14px 0 0;color:#777;font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:bold">${kicker}</p>
+    </td></tr>
+    <tr><td style="padding:10px 30px 0"><h1 style="margin:12px 0 8px;color:#111;font-size:24px;line-height:1.25">${title}</h1></td></tr>
+    <tr><td style="padding:0 30px 10px;color:#333;font-size:15px;line-height:1.65">${inner}</td></tr>
+    ${cta ? `<tr><td align="center" style="padding:14px 30px 30px"><a href="${cta.url}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;font-weight:bold;font-size:13px;letter-spacing:1.5px;padding:14px 26px;border-radius:999px">${cta.label}</a></td></tr>` : ''}
+    <tr><td style="padding:16px 30px;border-top:1px solid #eee;text-align:center;color:#888;font-size:12px;line-height:1.6">
+      Dub Edition VLC &middot; <a href="${CFG.INSTAGRAM}" style="color:#111">@dubeditionvlc</a> &middot; #seguimosenlonuestro${foot ? '<br>' + foot : ''}
+    </td></tr>
+   </table></td></tr></table></body></html>`;
+}
+function crmTable_(def, o) {
+  const skip = ['estado', 'fotos', 'origen', 'notas', 'actualizado'];
+  const rows = def.cols.filter(c => skip.indexOf(c[1]) < 0 && o[c[1]] !== '' && o[c[1]] !== undefined).map(c => {
+    let v = c[1] === 'fecha' ? Utilities.formatDate(new Date(o.fecha), 'Europe/Madrid', 'dd/MM/yyyy HH:mm') : String(o[c[1]]);
+    v = esc_(v).replace(/\n/g, '<br>');
+    if (c[1] === 'email') v = `<a href="mailto:${esc_(o.email)}" style="color:#111">${v}</a>`;
+    if (c[1] === 'telefono') v = `<a href="https://wa.me/${String(o.telefono).replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1')}" style="color:#111">${v}</a> (WhatsApp)`;
+    if (c[1] === 'instagram' && o.instagram) v = `<a href="https://instagram.com/${esc_(String(o.instagram).replace(/^@/, ''))}" style="color:#111">${v}</a>`;
+    return `<tr><td style="padding:8px 10px;border-bottom:1px solid #eee;color:#777;font-size:13px;vertical-align:top;white-space:nowrap">${esc_(c[0])}</td><td style="padding:8px 10px;border-bottom:1px solid #eee;color:#111;font-size:14px">${v}</td></tr>`;
+  }).join('');
+  const fotos = (o.fotos || []).map(id => `<a href="https://drive.google.com/file/d/${id}/view"><img src="https://drive.google.com/thumbnail?id=${id}&sz=w400" width="180" style="border-radius:10px;margin:4px" alt="Foto"></a>`).join('');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:10px 0">${rows}</table>${fotos ? '<p>' + fotos + '</p>' : ''}`;
+}
+function crmNotifyAdmins_(type, o) {
+  const def = crmDef_(type), to = crmRecipients_(type);
+  if (!to.length) return;
+  const who = type === 'empresas' ? o.empresa : (o.nombre + (o.apellidos ? ' ' + o.apellidos : ''));
+  const subj = { club: 'Nueva solicitud club', empresas: 'Nueva colaboración', pedidos: 'Nuevo pedido' }[type] + ' · ' + who + ' · ' + o.id;
+  const html = crmLayout_('Aviso interno · ' + o.id, 'Nueva ' + def.label, '<p>Ha llegado desde la web. Respondiendo a este correo le escribes directamente a <b>' + esc_(o.email) + '</b>.</p>' + crmTable_(def, o),
+    { label: 'ABRIR PANEL DE ADMINISTRACIÓN', url: CRM_ADMIN_URL + '#' + type }, 'Aviso automático para administradores de Dub Edition');
+  crmMail_(to.join(','), subj, html, o.email);
+}
+function crmConfirm_(type, o) {
+  if (type === 'club') {
+    crmMail_(o.email, 'Hemos recibido tu solicitud · Dub Edition VLC', crmLayout_('Formar parte del club', '¡Solicitud recibida, ' + esc_(o.nombre) + '!',
+      `<p>Gracias por querer formar parte de <b>Dub Edition</b>. Hemos recibido tu solicitud con tu <b>${esc_(o.marca)} ${esc_(o.modelo)}</b>.</p>
+       <p>El equipo la revisa a mano y te escribiremos por WhatsApp, Instagram o email. Mientras tanto, pásate por las próximas KDDs: es la mejor forma de conocernos.</p>`,
+      { label: 'VER PRÓXIMAS KDDs', url: 'https://dubedition.es/kdds/' }, 'Recibes este correo porque enviaste el formulario de dubedition.es/unete'));
+  } else if (type === 'empresas') {
+    crmMail_(o.email, 'Hemos recibido vuestra propuesta · Dub Edition VLC', crmLayout_('Colaboraciones', 'Gracias, ' + esc_(o.representante) + '.',
+      `<p>Hemos recibido la propuesta de <b>${esc_(o.empresa)}</b> (${esc_(o.tipo)}). La revisamos y os contestamos lo antes posible.</p>
+       <p>Si queréis añadir algo (dossier, tarifas, fotos), basta con responder a este correo.</p>`,
+      null, 'Recibes este correo porque enviaste el formulario de dubedition.es/unete'));
+  } else if (type === 'pedidos') {
+    crmMail_(o.email, 'Pedido recibido ' + o.id + ' · Dub Edition VLC', crmLayout_('Tienda Dub Edition', 'Pedido recibido', '<p>Gracias por tu pedido. Te escribimos para confirmar el pago y la entrega.</p>' + crmTable_(crmDef_('pedidos'), o), null, ''));
+  }
+}
+
+/* ---------- Panel ---------- */
+function crmList_() {
+  const out = { ok: true, sheetUrl: SpreadsheetApp.openById(prop_('SHEET_ID')).getUrl(), types: {} };
+  Object.keys(CRM).forEach(t => {
+    const { def, vals } = crmRows_(t);
+    out.types[t] = { states: def.states, items: vals.filter(r => r[0]).map(r => crmObj_(def, r)).reverse() };
+  });
+  out.notify = crmSettings_().notify;
+  return out;
+}
+function crmFind_(type, id) {
+  const { sh, def, vals } = crmRows_(type);
+  const i = vals.findIndex(r => r[0] === id);
+  if (i < 0) fail_('Registro no encontrado.');
+  return { sh, def, row: i + 2 };
+}
+function crmUpdate_(type, id, estado, notas) {
+  const f = crmFind_(type, id);
+  const col = k => f.def.cols.findIndex(c => c[1] === k) + 1;
+  if (estado !== undefined) {
+    if (f.def.states.indexOf(estado) < 0) fail_('Estado no válido.');
+    f.sh.getRange(f.row, col('estado')).setValue(estado);
+  }
+  if (notas !== undefined) f.sh.getRange(f.row, col('notas')).setValue(crmSafe_(cleanML_(notas, 1000)));
+  f.sh.getRange(f.row, col('actualizado')).setValue(new Date());
+  return { ok: true };
+}
+function crmDelete_(type, id) {
+  const f = crmFind_(type, id);
+  f.sh.deleteRow(f.row);
+  return { ok: true };
+}
+/** Importa envíos antiguos (p. ej. Formspree). No duplica: email + fecha. */
+function crmImport_(type, rows) {
+  if (!Array.isArray(rows)) fail_('Sin datos.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const { sh, def, vals } = crmRows_(type);
+    const iE = def.cols.findIndex(c => c[1] === 'email');
+    const seen = new Set(vals.map(r => String(r[iE]).toLowerCase() + '|' + (r[1] instanceof Date ? r[1].toISOString().slice(0, 16) : '')));
+    let next = vals.reduce((m, r) => Math.max(m, parseInt(String(r[0]).replace(/\D/g, ''), 10) || 0), 0);
+    const add = [];
+    rows.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).forEach(x => {
+      const fecha = new Date(x.fecha);
+      const k = String(x.email || '').toLowerCase() + '|' + (isNaN(fecha) ? '' : fecha.toISOString().slice(0, 16));
+      if (seen.has(k)) return;
+      seen.add(k);
+      next++;
+      const d = Object.assign({}, x, { id: def.prefix + '-' + ('0000' + next).slice(-4), fecha, estado: x.estado || def.states[0], origen: x.origen || 'Formspree (importado)' });
+      if (d.instagram) d.instagram = normalizeIg_(String(d.instagram));
+      add.push(def.cols.map(c => crmSafe_(d[c[1]] === undefined ? '' : (c[1] === 'fecha' ? d.fecha : cleanML_(d[c[1]], 3000)))));
+    });
+    if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, def.cols.length).setValues(add);
+    return { ok: true, added: add.length, skipped: rows.length - add.length };
+  } finally { lock.releaseLock(); }
+}
+

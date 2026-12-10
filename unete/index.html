@@ -45,6 +45,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../style.css">
 <script defer src="../script.js"></script>
+<script defer src="../assets/js/dub-api.js"></script>
+<script defer src="unete.js"></script>
 </head>
 <body>
 <!-- Google Tag Manager (noscript) -->
@@ -73,7 +75,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <section class="section partners-section reveal">
   <p class="eyebrow center">Marcas que ya colaboran con nosotros</p>
   <h2 class="center">Dub Edition ya cuenta con colaboradores dentro del sector.</h2>
-  <p class="center partners-intro">Queremos que cualquier empresa que llegue a Dub Edition vea que detrás del proyecto ya hay marcas que confían en nosotros. Trabajamos con colaboradores relacionados con la personalización, la homologación y el contenido del mundo del motor.</p>
+  <p class="center partners-intro">Queremos que cualquier empresa que llegue a Dub Edition vea que detrás del proyecto ya hay marcas que confían en nosotros. Trabajamos con colaboradores de la personalización, la homologación, la preparación y el contenido del mundo del motor.</p>
   <div class="partner-grid">
     <article class="partner-card">
       <span class="partner-chip">Vinilos & llantas</span>
@@ -88,86 +90,154 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       <a class="partner-link" href="https://www.instagram.com/legauto.es/" target="_blank" rel="noopener">Ver Instagram →</a>
     </article>
     <article class="partner-card">
+      <span class="partner-chip">Escapes & preparación</span>
+      <h3>RATIS PROJECT</h3>
+      <p>Escapes 100% artesanales en inoxidable, proyectos y preparaciones a medida. “Transforma lo mejor en lo máximo”: sonido y rendimiento hechos a mano.</p>
+      <a class="partner-link" href="https://www.instagram.com/ratis_project/" target="_blank" rel="noopener">Ver Instagram →</a>
+    </article>
+    <article class="partner-card">
+      <span class="partner-chip">Foto & vídeo automotive</span>
+      <h3>RXS MOTION</h3>
+      <p>Fotografía y videografía automotive desde Alzira (Valencia). El ojo detrás de las imágenes que ponen en valor cada proyecto y cada quedada.</p>
+      <a class="partner-link" href="https://www.instagram.com/rxsmotion/" target="_blank" rel="noopener">Ver Instagram →</a>
+    </article>
+    <article class="partner-card">
       <span class="partner-chip">Automotive lifestyle</span>
       <h3>LIDC</h3>
       <p>Colaborador vinculado al mundo automotive, la cultura de calle y el contenido que conecta con la esencia de las KDDs y la comunidad.</p>
       <a class="partner-link" href="https://www.instagram.com/lidc_dn/" target="_blank" rel="noopener">Ver Instagram →</a>
     </article>
     <article class="partner-card">
-      <span class="partner-chip">Media & contenido</span>
-      <h3>ZONABOX MEDIA</h3>
-      <p>Marca colaboradora orientada al contenido visual, la cobertura y la parte más audiovisual del movimiento Dub Edition.</p>
-      <a class="partner-link" href="https://www.instagram.com/zonabox.media/" target="_blank" rel="noopener">Ver Instagram →</a>
+      <span class="partner-chip">Custom & estilo urbano</span>
+      <h3>URBAN CUSTOM</h3>
+      <p>“Acelera tu estilo, conquista la calle.” Marca valenciana de estilo custom y cultura urbana del motor, muy en la línea de lo que se vive en cada KDD.</p>
+      <a class="partner-link" href="https://www.instagram.com/urban_custom__/" target="_blank" rel="noopener">Ver Instagram →</a>
     </article>
   </div>
 </section>
-<section class="section tabs reveal">
+<section class="section tabs reveal" id="formularios">
   <div class="tab-buttons">
-    <button class="tab-btn active" data-tab="empresa" type="button">Empresa / colaboración</button>
-    <button class="tab-btn" data-tab="club" type="button">Formar parte del club</button>
+    <button class="tab-btn active" data-tab="club" type="button">Formar parte del club</button>
+    <button class="tab-btn" data-tab="empresa" type="button">Empresa / colaboración</button>
   </div>
-  <section id="empresa" class="tab-panel active">
-    <form class="form-card" action="https://formspree.io/f/mpqnbwyz" method="POST">
-      <input type="hidden" name="_subject" value="Nueva colaboración para Dub Edition">
-      <h2>Colaboraciones con empresas</h2>
-      <p>Cuéntanos quién eres, qué marca representas y qué propuesta tienes para Dub Edition.</p>
-      <label>Nombre de empresa<input name="empresa" type="text" placeholder="Nombre de la empresa" required></label>
-      <label>Representante<input name="representante" type="text" placeholder="Nombre y apellidos" required></label>
-      <label>Número de teléfono<input name="telefono" type="tel" placeholder="+34 ..." required></label>
-      <label>Email<input name="email" type="email" placeholder="correo@empresa.com" required></label>
-      <label>Web<input name="web" type="url" placeholder="https://..." ></label>
-      <label>Instagram de la empresa<input name="instagram_empresa" type="text" placeholder="@usuario"></label>
-      <label>Tipo de colaboración
-        <select name="tipo_colaboracion" required>
-          <option value="">Selecciona una opción</option>
-          <option value="Patrocinio">Patrocinio</option>
-          <option value="Descuento para miembros">Descuento para miembros</option>
-          <option value="Producto o servicio para el club">Producto o servicio para el club</option>
-          <option value="Evento o KDD">Evento o KDD</option>
-          <option value="Otra propuesta">Otra propuesta</option>
-        </select>
-      </label>
-      <label>Mensaje<textarea name="mensaje" rows="7" placeholder="Explícanos qué tipo de colaboración te gustaría plantear..." required></textarea></label>
-      <input type="text" name="_gotcha" style="display:none">
-      <button class="btn btn-primary" type="submit">ENVIAR PROPUESTA</button>
-    </form>
-  </section>
-  <section id="club" class="tab-panel">
-    <form class="form-card" action="https://formspree.io/f/xqejnayw" method="POST">
-      <input type="hidden" name="_subject" value="Nueva solicitud para Dub Edition">
+
+  <section id="club" class="tab-panel active">
+    <form class="form-card join-form" id="clubForm" data-ajax data-action="joinClub" novalidate>
       <h2>Formar parte del club</h2>
-      <p>Envíanos tus datos y una pequeña descripción de tu coche.</p>
-      <label>Nombre<input name="nombre" type="text" placeholder="Tu nombre" required></label>
-      <label>Número<input name="numero" type="tel" placeholder="+34 ..." required></label>
-      <label>Email<input name="email" type="email" placeholder="tu@email.com" required></label>
-      <label>Instagram<input name="instagram" type="text" placeholder="@usuario" required></label>
-      <label>Marca<input name="marca" type="text" placeholder="BMW, Audi, Mercedes..." required></label>
-      <label>Modelo<input name="modelo" type="text" placeholder="Serie 4, Golf GTI, A3..." required></label>
-      <label>Año del coche<input name="ano_coche" type="text" placeholder="2018, 2020, 2024..."></label>
-      <label>Tipo de proyecto
-        <select name="tipo_proyecto" required>
-          <option value="">Selecciona una opción</option>
-          <option value="OEM+">OEM+</option>
-          <option value="Tuning">Tuning</option>
-          <option value="Performance">Performance</option>
-          <option value="Stance">Stance</option>
-          <option value="Show car">Show car</option>
-          <option value="Daily cuidado">Daily cuidado</option>
-          <option value="Otro">Otro</option>
-        </select>
-      </label>
-      <label>¿Has venido ya a alguna KDD?
-        <select name="ha_venido_kdd">
-          <option value="">Selecciona una opción</option>
-          <option value="Sí">Sí</option>
-          <option value="No">No</option>
-          <option value="Todavía no, pero quiero ir">Todavía no, pero quiero ir</option>
-        </select>
-      </label>
-      <label>Modificaciones<textarea name="modificaciones" rows="7" placeholder="Cuéntanos qué lleva tu coche: estética, llantas, suspensión, escape, stage, interior..." required></textarea></label>
-      <input type="text" name="_gotcha" style="display:none">
+      <p>Cuéntanos quién eres y qué coche llevas. El equipo revisa cada solicitud a mano y te contesta por WhatsApp, Instagram o email.</p>
+      <p class="form-title">Tus datos</p>
+      <div class="form-grid">
+        <label>Nombre *<input name="nombre" type="text" autocomplete="given-name" maxlength="60" required></label>
+        <label>Apellidos<input name="apellidos" type="text" autocomplete="family-name" maxlength="80"></label>
+        <label>Teléfono (WhatsApp) *<input name="telefono" type="tel" autocomplete="tel" placeholder="+34 ..." required></label>
+        <label>Email *<input name="email" type="email" autocomplete="email" placeholder="tu@email.com" required></label>
+        <label>Instagram *<input name="instagram" type="text" placeholder="@usuario" autocapitalize="off" required></label>
+        <label>Localidad<input name="localidad" type="text" placeholder="Valencia, Torrent, Alzira..."></label>
+        <label>Edad
+          <select name="edad">
+            <option value="">Selecciona</option>
+            <option>18 – 21</option><option>22 – 25</option><option>26 – 30</option><option>31 – 40</option><option>Más de 40</option>
+          </select>
+        </label>
+        <label>¿Cómo nos has conocido?
+          <select name="conocio">
+            <option value="">Selecciona</option>
+            <option>Instagram</option><option>En una KDD</option><option>Un amigo / miembro del club</option><option>Evento (Expo Aspar…)</option><option>Google / web</option><option>TikTok</option><option>Otro</option>
+          </select>
+        </label>
+      </div>
+      <p class="form-title">Tu coche</p>
+      <div class="form-grid">
+        <label>Marca *<input name="marca" type="text" placeholder="BMW, Audi, Volkswagen..." required></label>
+        <label>Modelo *<input name="modelo" type="text" placeholder="Serie 4, Golf GTI, A3..." required></label>
+        <label>Año<input name="ano" type="text" inputmode="numeric" placeholder="2018"></label>
+        <label>Tipo de proyecto *
+          <select name="tipo" required>
+            <option value="">Selecciona</option>
+            <option>OEM+</option><option>Tuning</option><option>Performance</option><option>Stance</option><option>Show car</option><option>Clásico / youngtimer</option><option>Daily cuidado</option><option>Otro</option>
+          </select>
+        </label>
+        <label>¿Has venido ya a alguna KDD?
+          <select name="kdd">
+            <option value="">Selecciona</option>
+            <option>Sí, varias</option><option>Sí, alguna vez</option><option>Todavía no, pero quiero ir</option>
+          </select>
+        </label>
+      </div>
+      <label>Modificaciones *<textarea name="mods" rows="5" placeholder="Estética, llantas, suspensión, escape, stage, interior... o lo que tienes pensado hacerle" required></textarea></label>
+      <label>¿Qué te gustaría aportar al club?<textarea name="aporta" rows="3" placeholder="Fotos, vídeo, ayudar en eventos, organizar rutas, buen rollo..."></textarea></label>
+      <div class="photo-field">
+        <span class="field-label">Fotos de tu coche <small class="muted">(opcional, hasta 3)</small></span>
+        <label class="photo-drop" data-drop>
+          <input type="file" accept="image/*" multiple>
+          <strong>Añadir fotos</strong>
+          <span class="photo-count"></span>
+        </label>
+        <div class="photo-previews" data-previews></div>
+      </div>
+      <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="check"><input name="privacidad" type="checkbox" required><span>Acepto que Dub Edition VLC trate mis datos para gestionar mi solicitud y contactarme sobre ella. Tengo 18 años o más.</span></label>
       <button class="btn btn-primary" type="submit">ENVIAR SOLICITUD</button>
+      <p class="form-status" role="status"></p>
     </form>
+    <div class="form-card expo-success" data-success="clubForm" hidden>
+      <span aria-hidden="true">🏁</span>
+      <h3>¡Solicitud enviada!</h3>
+      <p>Te hemos mandado una confirmación a <b data-email></b>. El equipo la revisa y te escribimos pronto.</p>
+      <a class="btn btn-ghost" href="../kdds/">VER PRÓXIMAS KDDs</a>
+    </div>
+  </section>
+
+  <section id="empresa" class="tab-panel">
+    <form class="form-card join-form" id="empresaForm" data-ajax data-action="collab" novalidate>
+      <h2>Colaboraciones con empresas</h2>
+      <p>Patrocinios, descuentos para miembros, eventos, contenido… Cuéntanos qué propones y te respondemos directamente.</p>
+      <p class="form-title">Empresa</p>
+      <div class="form-grid">
+        <label>Nombre de la empresa *<input name="empresa" type="text" autocomplete="organization" required></label>
+        <label>Sector
+          <select name="sector">
+            <option value="">Selecciona</option>
+            <option>Taller / preparación</option><option>Recambios / accesorios</option><option>Estética / detailing / vinilos</option><option>Llantas / neumáticos</option><option>Homologaciones / ITV</option><option>Concesionario / compraventa</option><option>Circuito / eventos</option><option>Foto / vídeo / media</option><option>Ropa / merch</option><option>Restauración / ocio</option><option>Otro</option>
+          </select>
+        </label>
+        <label>Web<input name="web" type="url" placeholder="https://..."></label>
+        <label>Instagram<input name="instagram" type="text" placeholder="@empresa" autocapitalize="off"></label>
+        <label>Localidad<input name="localidad" type="text" placeholder="Valencia..."></label>
+      </div>
+      <p class="form-title">Contacto</p>
+      <div class="form-grid">
+        <label>Persona de contacto *<input name="representante" type="text" autocomplete="name" required></label>
+        <label>Cargo<input name="cargo" type="text" placeholder="Gerente, marketing..."></label>
+        <label>Teléfono *<input name="telefono" type="tel" autocomplete="tel" placeholder="+34 ..." required></label>
+        <label>Email *<input name="email" type="email" autocomplete="email" placeholder="correo@empresa.com" required></label>
+      </div>
+      <p class="form-title">Propuesta</p>
+      <div class="form-grid">
+        <label>Tipo de colaboración *
+          <select name="tipo" required>
+            <option value="">Selecciona</option>
+            <option>Patrocinio de evento / KDD</option><option>Descuento para miembros</option><option>Producto o servicio para el club</option><option>Stand en un evento</option><option>Contenido / foto / vídeo</option><option>Merch / ropa</option><option>Otra propuesta</option>
+          </select>
+        </label>
+        <label>Aportación / presupuesto
+          <select name="presupuesto">
+            <option value="">Selecciona</option>
+            <option>Producto o servicio (sin dinero)</option><option>Menos de 300 €</option><option>300 – 1.000 €</option><option>Más de 1.000 €</option><option>A hablar</option>
+          </select>
+        </label>
+      </div>
+      <label>Mensaje *<textarea name="mensaje" rows="6" placeholder="Explícanos la colaboración que te gustaría plantear..." required></textarea></label>
+      <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="check"><input name="privacidad" type="checkbox" required><span>Acepto que Dub Edition VLC trate estos datos para responder a esta propuesta.</span></label>
+      <button class="btn btn-primary" type="submit">ENVIAR PROPUESTA</button>
+      <p class="form-status" role="status"></p>
+    </form>
+    <div class="form-card expo-success" data-success="empresaForm" hidden>
+      <span aria-hidden="true">🤝</span>
+      <h3>¡Propuesta enviada!</h3>
+      <p>Te hemos enviado una copia a <b data-email></b>. La revisamos y os respondemos lo antes posible.</p>
+    </div>
   </section>
 </section>
 <section class="section cta reveal">
