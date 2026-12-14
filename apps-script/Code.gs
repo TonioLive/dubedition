@@ -187,6 +187,9 @@ function doPost(e) {
       case 'crmSettings':requireRole_(body.key, 'admin'); return json_(crmSettings_(body.set));
       case 'crmResend':  requireRole_(body.key, 'admin'); return json_(crmResend_(body.type, body.id, body.who));
       case 'crmTestMail':requireRole_(body.key, 'admin'); return json_(crmTestMail_());
+      case 'cajaList':   requireRole_(body.key, 'admin'); return json_(cajaList_());
+      case 'cajaSave':   requireRole_(body.key, 'admin'); return json_(cajaSave_(body.mov));
+      case 'cajaDelete': requireRole_(body.key, 'admin'); return json_(cajaDelete_(body.id));
       default: return json_({ ok: false, error: 'Acción desconocida.' });
     }
   } catch (err) {
@@ -1278,5 +1281,88 @@ function crmTestMail_() {
     '<p>Si te ha llegado este correo, el envío desde <b>' + esc_(CFG.FROM) + '</b> está funcionando y recibirás los avisos de los formularios de la web.</p>',
     { label: 'ABRIR PANEL', url: CRM_ADMIN_URL }, 'Correo de prueba enviado desde el panel de administración'));
   return { ok: true, to, note: 'Si en unos minutos llega un rebote "Mail Delivery Subsystem" a la cuenta que envía, el problema sigue en la configuración de Enviar como.' };
+}
+
+/* =========================================================
+   CAJA DEL CLUB · entradas, salidas, quién y saldo
+   ========================================================= */
+const CAJA = {
+  sheet: 'Caja',
+  cols: [['ID', 'id'], ['Fecha', 'fecha'], ['Tipo', 'tipo'], ['Concepto', 'concepto'], ['Categoría', 'categoria'],
+    ['Importe (€)', 'importe'], ['Quién', 'quien'], ['Método', 'metodo'], ['Evento', 'evento'], ['Notas', 'notas'],
+    ['Registrado', 'registrado'], ['Actualizado', 'actualizado']],
+  tipos: ['Entrada', 'Salida'],
+  metodos: ['Efectivo', 'Bizum', 'Transferencia', 'Tarjeta', 'Otro']
+};
+function cajaSheet_() {
+  const ss = SpreadsheetApp.openById(prop_('SHEET_ID'));
+  let sh = ss.getSheetByName(CAJA.sheet);
+  const heads = CAJA.cols.map(c => c[0]);
+  if (!sh) {
+    sh = ss.insertSheet(CAJA.sheet);
+    sh.getRange(1, 1, 1, heads.length).setValues([heads]).setFontWeight('bold').setBackground('#000000').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 6, 3000, 1).setNumberFormat('#,##0.00 €');
+    sh.getRange(2, 2, 3000, 1).setNumberFormat('dd/mm/yyyy');
+  }
+  return sh;
+}
+function cajaRows_() {
+  const sh = cajaSheet_(), n = sh.getLastRow() - 1;
+  return { sh, vals: n > 0 ? sh.getRange(2, 1, n, CAJA.cols.length).getValues() : [] };
+}
+function cajaObj_(r) {
+  const o = {};
+  CAJA.cols.forEach((c, i) => { const v = r[i]; o[c[1]] = v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : v); });
+  o.importe = Math.round((Number(o.importe) || 0) * 100) / 100;
+  return o;
+}
+function cajaList_() {
+  const items = cajaRows_().vals.filter(r => r[0]).map(cajaObj_)
+    .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.id).localeCompare(String(a.id)));
+  const ent = items.filter(i => i.tipo === 'Entrada').reduce((s, i) => s + i.importe, 0);
+  const sal = items.filter(i => i.tipo === 'Salida').reduce((s, i) => s + i.importe, 0);
+  const r2 = x => Math.round(x * 100) / 100;
+  return { ok: true, items, entradas: r2(ent), salidas: r2(sal), saldo: r2(ent - sal), tipos: CAJA.tipos, metodos: CAJA.metodos };
+}
+function cajaSave_(m) {
+  if (!m || typeof m !== 'object') fail_('Sin datos.');
+  const tipo = CAJA.tipos.indexOf(m.tipo) >= 0 ? m.tipo : fail_('Tipo no válido (Entrada o Salida).');
+  const importe = Math.round(parseFloat(String(m.importe).replace(',', '.')) * 100) / 100;
+  if (!(importe > 0)) fail_('El importe tiene que ser mayor que 0.');
+  const concepto = clean_(m.concepto, 140);
+  if (!concepto) fail_('Falta el concepto.');
+  const quien = clean_(m.quien, 60);
+  if (!quien) fail_('Indica quién mete o saca el dinero.');
+  const fecha = m.fecha ? new Date(m.fecha + (String(m.fecha).length === 10 ? 'T12:00:00' : '')) : new Date();
+  if (isNaN(fecha)) fail_('Fecha no válida.');
+  const d = { tipo, importe, concepto, quien, fecha, categoria: clean_(m.categoria, 60), metodo: clean_(m.metodo, 30), evento: clean_(m.evento, 80), notas: cleanML_(m.notas, 500) };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const { sh, vals } = cajaRows_();
+    const col = k => CAJA.cols.findIndex(c => c[1] === k);
+    if (m.id) {
+      const i = vals.findIndex(r => r[0] === m.id);
+      if (i < 0) fail_('Movimiento no encontrado.');
+      const row = vals[i].slice();
+      Object.keys(d).forEach(k => (row[col(k)] = crmSafe_(d[k])));
+      row[col('actualizado')] = new Date();
+      sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+      return Object.assign(cajaList_(), { id: m.id });
+    }
+    const next = vals.reduce((mx, r) => Math.max(mx, parseInt(String(r[0]).replace(/\D/g, ''), 10) || 0), 0) + 1;
+    d.id = 'MOV-' + ('0000' + next).slice(-4);
+    d.registrado = new Date();
+    sh.appendRow(CAJA.cols.map(c => crmSafe_(d[c[1]] === undefined ? '' : d[c[1]])));
+    return Object.assign(cajaList_(), { id: d.id });
+  } finally { lock.releaseLock(); }
+}
+function cajaDelete_(id) {
+  const { sh, vals } = cajaRows_();
+  const i = vals.findIndex(r => r[0] === id);
+  if (i < 0) fail_('Movimiento no encontrado.');
+  sh.deleteRow(i + 2);
+  return cajaList_();
 }
 

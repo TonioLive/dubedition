@@ -37,6 +37,10 @@
   };
 
   let crm = null;            // { types: {club:{states,items}, ...}, notify, sheetUrl }
+  let caja = null;           // { items, entradas, salidas, saldo, tipos, metodos }
+  const cajaUi = { tipo: 'all', mes: '', quien: '', q: '', form: null };
+  const CATS = ['Cuotas socios', 'Inscripciones evento', 'Merch / ropa', 'Pegatinas', 'Patrocinio', 'Stand / colaboración', 'Material evento', 'Comida y bebida', 'Imprenta / diseño', 'Web / software', 'Premios', 'Gasolina / transporte', 'Otros'];
+  const eur = (n) => (Number(n) || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
   const evData = {};         // id -> { items, sheetUrl }
   const ui = { view: 'resumen', open: new Set(), f: {}, ev: { id: null, st: 'all', ci: 'all', q: '' } };
   Object.keys(TYPES).forEach((t) => (ui.f[t] = { st: 'all', q: '', sort: 'new' }));
@@ -77,8 +81,9 @@
   async function loadAll() {
     notice('Cargando datos…');
     try {
-      const [c] = await Promise.all([api('crmList'), ...EVENTS.map(loadEvent)]);
+      const [c, cj] = await Promise.all([api('crmList'), api('cajaList').catch(() => null), ...EVENTS.map(loadEvent)]);
       crm = c;
+      caja = cj;
       $('#sheetLink').href = c.sheetUrl;
       notice('');
       badges();
@@ -98,7 +103,7 @@
   /* ---------- Navegación ---------- */
   function route() {
     const h = location.hash.slice(1);
-    ui.view = ['resumen', 'eventos', 'club', 'empresas', 'pedidos', 'ajustes'].includes(h) ? h : 'resumen';
+    ui.view = ['resumen', 'eventos', 'club', 'empresas', 'pedidos', 'caja', 'ajustes'].includes(h) ? h : 'resumen';
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === ui.view));
     render();
   }
@@ -111,6 +116,7 @@
     if (ui.view === 'resumen') v.innerHTML = viewResumen();
     else if (ui.view === 'eventos') v.innerHTML = viewEventos();
     else if (ui.view === 'ajustes') v.innerHTML = viewAjustes();
+    else if (ui.view === 'caja') v.innerHTML = viewCaja();
     else v.innerHTML = viewList(ui.view);
   }
 
@@ -127,6 +133,7 @@
         <a class="adm-tile ${nNew('club') ? 'hot' : ''}" href="#club"><b>${nNew('club')}</b><span>Solicitudes club nuevas</span><small>${t.club.items.length} en total · ${t.club.items.filter((i) => i.estado === 'Aceptado').length} aceptadas</small></a>
         <a class="adm-tile ${nNew('empresas') ? 'hot' : ''}" href="#empresas"><b>${nNew('empresas')}</b><span>Empresas nuevas</span><small>${t.empresas.items.length} propuestas en total</small></a>
         <a class="adm-tile ${nNew('pedidos') ? 'hot' : ''}" href="#pedidos"><b>${nNew('pedidos')}</b><span>Pedidos pendientes de pago</span><small>${t.pedidos.items.length} pedidos en total</small></a>
+        ${caja ? `<a class="adm-tile" href="#caja"><b class="${caja.saldo < 0 ? 'neg' : 'pos'}">${eur(caja.saldo)}</b><span>Saldo de caja</span><small>${eur(caja.entradas)} entradas · ${eur(caja.salidas)} salidas</small></a>` : ''}
         <a class="adm-tile" href="#eventos"><b>${ed.items.length}</b><span>${esc(ev.name)}</span><small>${acc.length} aceptados · ${acc.filter((i) => i.checkin).length} check-in</small></a>
       </div>
       <h3 class="meta" style="letter-spacing:.14em;text-transform:uppercase;font-weight:800">Últimos formularios</h3>
@@ -256,6 +263,83 @@
       </tbody></table></div>`;
   }
 
+
+  /* ---------- Caja ---------- */
+  const monthKey = (iso) => String(iso || '').slice(0, 7);
+  const monthName = (k) => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }); };
+  function cajaRows() {
+    const c = cajaUi, q = norm(c.q);
+    return caja.items.filter((i) => (c.tipo === 'all' || i.tipo === c.tipo) && (!c.mes || monthKey(i.fecha) === c.mes) &&
+      (!c.quien || i.quien === c.quien) && (!q || norm([i.id, i.concepto, i.categoria, i.quien, i.evento, i.notas, i.metodo].join(' ')).includes(q)));
+  }
+  function runningBalance() { // saldo después de cada movimiento (orden cronológico)
+    const m = {}; let acc = 0;
+    caja.items.slice().reverse().forEach((i) => { acc += i.tipo === 'Entrada' ? i.importe : -i.importe; m[i.id] = Math.round(acc * 100) / 100; });
+    return m;
+  }
+  function cajaForm() {
+    const f = cajaUi.form, people = [...new Set(caja.items.map((i) => i.quien).filter(Boolean))].sort();
+    const evs = [...new Set(caja.items.map((i) => i.evento).filter(Boolean).concat(EVENTS.map((e) => e.name)))];
+    const today = new Date().toISOString().slice(0, 10);
+    return `<form class="form-card caja-form" id="cajaForm">
+      <div class="caja-type">${caja.tipos.map((t) => `<label class="${t === 'Entrada' ? 'in' : 'out'}"><input type="radio" name="tipo" value="${t}" ${f.tipo === t ? 'checked' : ''}><span>${t === 'Entrada' ? '＋ Entrada' : '－ Salida'}</span></label>`).join('')}</div>
+      <div class="form-grid">
+        <label>Importe (€) *<input name="importe" type="number" step="0.01" min="0.01" inputmode="decimal" value="${f.importe || ''}" required placeholder="0,00"></label>
+        <label>Fecha *<input name="fecha" type="date" value="${String(f.fecha || today).slice(0, 10)}" required></label>
+        <label>Concepto *<input name="concepto" value="${esc(f.concepto || '')}" required placeholder="Ej.: Venta camisetas KDD, pago imprenta…"></label>
+        <label>Quién ${f.tipo === 'Salida' ? 'paga / saca' : 'mete'} el dinero *<input name="quien" list="cajaPeople" value="${esc(f.quien || '')}" required placeholder="Nombre"></label>
+        <label>Categoría<input name="categoria" list="cajaCats" value="${esc(f.categoria || '')}" placeholder="Elige o escribe"></label>
+        <label>Método<select name="metodo">${['', ...caja.metodos].map((m) => `<option ${m === (f.metodo || '') ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+        <label>Evento (opcional)<input name="evento" list="cajaEvents" value="${esc(f.evento || '')}"></label>
+      </div>
+      <label>Notas<textarea name="notas" rows="2">${esc(f.notas || '')}</textarea></label>
+      <datalist id="cajaPeople">${people.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
+      <datalist id="cajaCats">${CATS.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
+      <datalist id="cajaEvents">${evs.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
+      <div class="contact"><button class="btn btn-primary" type="submit">${f.id ? 'GUARDAR CAMBIOS' : 'AÑADIR MOVIMIENTO'}</button><button class="p-btn" data-act="cajacancel" type="button">Cancelar</button></div>
+    </form>`;
+  }
+  function viewCaja() {
+    if (!caja) return `<div class="adm-h"><div><h2>Caja</h2><p>No se ha podido cargar la caja.</p></div><button class="p-btn" data-act="reload" type="button">↻ Actualizar</button></div>`;
+    const rows = cajaRows(), bal = runningBalance(), c = cajaUi;
+    const months = [...new Set(caja.items.map((i) => monthKey(i.fecha)))].sort().reverse();
+    const people = [...new Set(caja.items.map((i) => i.quien).filter(Boolean))].sort();
+    const per = {};
+    caja.items.forEach((i) => { const p = per[i.quien] = per[i.quien] || { in: 0, out: 0, n: 0 }; i.tipo === 'Entrada' ? (p.in += i.importe) : (p.out += i.importe); p.n++; });
+    const thisM = monthKey(new Date().toISOString()), mItems = caja.items.filter((i) => monthKey(i.fecha) === thisM);
+    const mNet = mItems.reduce((s, i) => s + (i.tipo === 'Entrada' ? i.importe : -i.importe), 0);
+    const fIn = rows.filter((i) => i.tipo === 'Entrada').reduce((s, i) => s + i.importe, 0), fOut = rows.filter((i) => i.tipo === 'Salida').reduce((s, i) => s + i.importe, 0);
+    const chip = (v, l) => `<button class="chip ${c.tipo === v ? 'active' : ''}" data-cajatipo="${v}" type="button">${l}</button>`;
+    return `<div class="adm-h"><div><h2>Caja</h2><p>Entradas y salidas de dinero del club, quién las ha hecho y el saldo actual.</p></div>
+        <div class="toolbar" style="margin:0"><button class="p-btn green" data-act="cajanew" data-tipo="Entrada" type="button">＋ Entrada</button><button class="p-btn red" data-act="cajanew" data-tipo="Salida" type="button">－ Salida</button><button class="p-btn" data-act="cajacsv" type="button">⬇ CSV</button><button class="p-btn" data-act="reload" type="button">↻</button></div></div>
+      <div class="adm-grid">
+        <div class="adm-tile big"><b class="${caja.saldo < 0 ? 'neg' : 'pos'}">${eur(caja.saldo)}</b><span>Saldo actual</span><small>${caja.items.length} movimientos</small></div>
+        <div class="adm-tile"><b class="pos">${eur(caja.entradas)}</b><span>Total entradas</span></div>
+        <div class="adm-tile"><b class="neg">${eur(caja.salidas)}</b><span>Total salidas</span></div>
+        <div class="adm-tile"><b class="${mNet < 0 ? 'neg' : 'pos'}">${eur(mNet)}</b><span>Balance ${monthName(thisM)}</span><small>${mItems.length} movimientos este mes</small></div>
+      </div>
+      ${c.form ? cajaForm() : ''}
+      ${people.length ? `<h3 class="meta caja-h">Por persona</h3><div class="tbl-wrap" style="margin-bottom:22px"><table class="tbl caja-per"><thead><tr><th>Persona</th><th>Ha metido</th><th>Ha pagado / sacado</th><th>Neto</th><th>Movs.</th></tr></thead><tbody>
+        ${Object.entries(per).sort((a, b) => (b[1].in - b[1].out) - (a[1].in - a[1].out)).map(([p, v]) => `<tr><td><b>${esc(p)}</b></td><td class="pos">${eur(v.in)}</td><td class="neg">${eur(v.out)}</td><td class="${v.in - v.out < 0 ? 'neg' : 'pos'}"><b>${eur(v.in - v.out)}</b></td><td>${v.n}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      <h3 class="meta caja-h">Movimientos</h3>
+      <div class="toolbar">
+        <div class="chips">${chip('all', 'Todos')}${chip('Entrada', 'Entradas')}${chip('Salida', 'Salidas')}</div>
+        <select data-cajaf="mes"><option value="">Todos los meses</option>${months.map((m) => `<option value="${m}" ${c.mes === m ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select>
+        <select data-cajaf="quien"><option value="">Todas las personas</option>${people.map((p) => `<option ${c.quien === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+        <input class="grow" type="search" data-cajaq value="${esc(c.q)}" placeholder="Buscar concepto, categoría, evento…">
+      </div>
+      <p class="meta">Filtro actual: <b class="pos">${eur(fIn)}</b> entradas · <b class="neg">${eur(fOut)}</b> salidas · neto <b>${eur(fIn - fOut)}</b></p>
+      <div class="tbl-wrap"><table class="tbl caja-tbl"><thead><tr><th>Fecha</th><th>Concepto</th><th>Quién</th><th>Método</th><th style="text-align:right">Importe</th><th style="text-align:right">Saldo</th><th></th></tr></thead><tbody>
+      ${rows.map((i) => `<tr data-mov="${esc(i.id)}"><td>${new Date(i.fecha).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' })}<br><span class="meta">${esc(i.id)}</span></td>
+        <td><b>${esc(i.concepto)}</b><br><span class="meta">${[i.categoria, i.evento].filter(Boolean).map(esc).join(' · ')}${i.notas ? ' · 📝 ' + esc(i.notas) : ''}</span></td>
+        <td>${esc(i.quien)}</td><td>${esc(i.metodo)}</td>
+        <td style="text-align:right" class="${i.tipo === 'Entrada' ? 'pos' : 'neg'}"><b>${i.tipo === 'Entrada' ? '+' : '−'}${eur(i.importe)}</b></td>
+        <td style="text-align:right" class="meta">${eur(bal[i.id])}</td>
+        <td style="white-space:nowrap"><button class="p-btn small" data-movedit type="button">Editar</button> <button class="p-btn small red" data-movdel type="button">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Todavía no hay movimientos. Pulsa “＋ Entrada” para añadir el primero.</td></tr>'}
+      </tbody></table></div>`;
+  }
+
   /* ---------- Ajustes ---------- */
   function viewAjustes() {
     const n = crm.notify || {};
@@ -281,6 +365,24 @@
   view.addEventListener('click', async (e) => {
     const el = e.target;
     if (el.closest('[data-act="reload"]')) { await loadAll(); render(); return; }
+    const cn = el.closest('[data-act="cajanew"]');
+    if (cn) { cajaUi.form = { tipo: cn.dataset.tipo }; render(); $('#cajaForm [name=importe]')?.focus(); return; }
+    if (el.closest('[data-act="cajacancel"]')) { cajaUi.form = null; render(); return; }
+    if (el.closest('[data-act="cajacsv"]')) {
+      const keys = ['id', 'fecha', 'tipo', 'concepto', 'categoria', 'importe', 'quien', 'metodo', 'evento', 'notas'];
+      downloadCsv(`dub-caja-${new Date().toISOString().slice(0, 10)}.csv`, keys, cajaRows().map((i) => keys.map((k) => k === 'importe' ? String(i.importe).replace('.', ',') : k === 'fecha' ? i.fecha.slice(0, 10) : i[k])));
+      return;
+    }
+    const ct = el.closest('[data-cajatipo]');
+    if (ct) { cajaUi.tipo = ct.dataset.cajatipo; render(); return; }
+    const mv = el.closest('[data-mov]');
+    if (mv && el.closest('[data-movedit]')) { cajaUi.form = Object.assign({}, caja.items.find((x) => x.id === mv.dataset.mov)); render(); $('#cajaForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (mv && el.closest('[data-movdel]')) {
+      const it = caja.items.find((x) => x.id === mv.dataset.mov);
+      if (!confirm(`¿Borrar el movimiento ${it.id} (${it.tipo} de ${eur(it.importe)} · ${it.concepto})? No se puede deshacer.`)) return;
+      try { caja = await api('cajaDelete', { id: it.id }); notice(`${it.id} borrado.`, 'ok'); render(); } catch (err) { notice(err.message, 'error'); }
+      return;
+    }
     const csvBtn = el.closest('[data-act="csv"]');
     if (csvBtn) { exportCsv(csvBtn.dataset.type); return; }
     if (el.closest('[data-act="evcsv"]')) { exportEvCsv(); return; }
@@ -352,6 +454,11 @@
     const el = e.target;
     if (el.dataset.filter) { const [t, k] = el.dataset.filter.split('|'); ui.f[t][k] = el.value; render(); }
     if (el.dataset.sort) { ui.f[el.dataset.sort].sort = el.value; render(); }
+    if (el.dataset.cajaf) { cajaUi[el.dataset.cajaf] = el.value; render(); }
+    if (el.name === 'tipo' && el.closest('#cajaForm')) { // conservar lo escrito al cambiar Entrada/Salida
+      const fd = Object.fromEntries(new FormData(el.form).entries());
+      cajaUi.form = Object.assign(cajaUi.form, fd); render();
+    }
     if (el.matches('[data-estado]')) { // guardado rápido al cambiar el estado
       const recEl = el.closest('[data-rec]'); recEl.querySelector('[data-save]').click();
     }
@@ -359,16 +466,29 @@
   let qTimer;
   view.addEventListener('input', (e) => {
     const el = e.target;
-    if (!el.dataset.q && !el.hasAttribute('data-evq')) return;
+    if (!el.dataset.q && !el.hasAttribute('data-evq') && !el.hasAttribute('data-cajaq')) return;
     clearTimeout(qTimer);
     qTimer = setTimeout(() => {
-      if (el.dataset.q) ui.f[el.dataset.q].q = el.value; else ui.ev.q = el.value;
+      if (el.dataset.q) ui.f[el.dataset.q].q = el.value; else if (el.hasAttribute('data-cajaq')) cajaUi.q = el.value; else ui.ev.q = el.value;
       const pos = el.selectionStart; render();
-      const again = el.dataset.q ? $(`[data-q="${el.dataset.q}"]`) : $('[data-evq]');
+      const again = el.dataset.q ? $(`[data-q="${el.dataset.q}"]`) : el.hasAttribute('data-cajaq') ? $('[data-cajaq]') : $('[data-evq]');
       if (again) { again.focus(); again.setSelectionRange(pos, pos); }
     }, 200);
   });
   view.addEventListener('submit', async (e) => {
+    if (e.target.id === 'cajaForm') {
+      e.preventDefault();
+      const mov = Object.fromEntries(new FormData(e.target).entries());
+      if (cajaUi.form.id) mov.id = cajaUi.form.id;
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        caja = await api('cajaSave', { mov });
+        notice(`${mov.tipo} de ${eur(mov.importe)} guardada · saldo actual ${eur(caja.saldo)}`, 'ok');
+        cajaUi.form = null; render();
+      } catch (err) { notice(err.message, 'error'); btn.disabled = false; }
+      return;
+    }
     if (e.target.id !== 'notifyForm') return;
     e.preventDefault();
     const set = {};
