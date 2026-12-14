@@ -185,6 +185,8 @@ function doPost(e) {
       case 'crmDelete':  requireRole_(body.key, 'admin'); return json_(crmDelete_(body.type, body.id));
       case 'crmImport':  requireRole_(body.key, 'admin'); return json_(crmImport_(body.type, body.rows));
       case 'crmSettings':requireRole_(body.key, 'admin'); return json_(crmSettings_(body.set));
+      case 'crmResend':  requireRole_(body.key, 'admin'); return json_(crmResend_(body.type, body.id, body.who));
+      case 'crmTestMail':requireRole_(body.key, 'admin'); return json_(crmTestMail_());
       default: return json_({ ok: false, error: 'Acción desconocida.' });
     }
   } catch (err) {
@@ -1254,5 +1256,27 @@ function crmImport_(type, rows) {
     if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, def.cols.length).setValues(add);
     return { ok: true, added: add.length, skipped: rows.length - add.length };
   } finally { lock.releaseLock(); }
+}
+
+/** Reenvía los correos de un registro (aviso a administradores y/o confirmación) */
+function crmResend_(type, id, who) {
+  const { def, vals } = crmRows_(type);
+  const r = vals.find(x => x[0] === id);
+  if (!r) fail_('Registro no encontrado.');
+  const o = crmObj_(def, r);
+  const sent = [];
+  if (who !== 'cliente') { crmNotifyAdmins_(type, o); sent.push('administradores'); }
+  if (who !== 'admins') { crmConfirm_(type, o); sent.push(o.email); }
+  return { ok: true, sent };
+}
+
+/** Correo de prueba a los administradores para comprobar que el envío desde info@ funciona */
+function crmTestMail_() {
+  const to = Array.from(new Set([].concat(crmRecipients_('club'), crmRecipients_('empresas'))));
+  if (!to.length) fail_('No hay correos de administradores configurados.');
+  crmMail_(to.join(','), 'Prueba de correo · Panel Dub Edition', crmLayout_('Prueba', 'Los correos funcionan ✅',
+    '<p>Si te ha llegado este correo, el envío desde <b>' + esc_(CFG.FROM) + '</b> está funcionando y recibirás los avisos de los formularios de la web.</p>',
+    { label: 'ABRIR PANEL', url: CRM_ADMIN_URL }, 'Correo de prueba enviado desde el panel de administración'));
+  return { ok: true, to, note: 'Si en unos minutos llega un rebote "Mail Delivery Subsystem" a la cuenta que envía, el problema sigue en la configuración de Enviar como.' };
 }
 

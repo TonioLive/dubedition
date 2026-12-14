@@ -201,6 +201,7 @@
           </div>
           <label class="meta">Estado<select data-estado>${states.map((x) => `<option ${x === i.estado ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
           <label class="meta">Notas internas<textarea data-notas placeholder="Llamado el…, le falta…, quedamos en…">${esc(i.notas)}</textarea></label>
+          <div class="contact"><button class="p-btn small" data-resend type="button">✉️ Reenviar correos</button></div>
           <div class="contact"><button class="p-btn small white" data-save type="button">Guardar</button><button class="p-btn small red" data-del type="button">Borrar</button>${i.actualizado ? `<span class="meta">Editado ${fdate(i.actualizado, true)}</span>` : ''}</div>
         </div>
       </div>
@@ -267,7 +268,12 @@
         ${box('empresas', 'Empresas / colaboraciones', 'Formulario “Empresa / colaboración” de /unete/')}
         ${box('pedidos', 'Pedidos de la tienda', 'Para cuando la tienda online esté activa')}
         <button class="btn btn-primary" type="submit">GUARDAR AJUSTES</button>
-      </form></div>`;
+      </form>
+      <div class="form-card">
+        <h3 style="margin:0">Comprobar el envío de correos</h3>
+        <p class="meta" style="margin:0">Manda un correo de prueba a los administradores desde ${esc(crm.from || 'info@dubedition.es')}. Si no llega, o llega un rebote de “Mail Delivery Subsystem” a la cuenta que envía, hay que revisar la contraseña de info@dubedition.es en Gmail → Configuración → Cuentas → Enviar como.</p>
+        <button class="p-btn white" data-act="testmail" type="button">✉️ Enviar correo de prueba</button>
+      </div></div>`;
   }
 
   /* ---------- Eventos de la interfaz ---------- */
@@ -278,6 +284,11 @@
     const csvBtn = el.closest('[data-act="csv"]');
     if (csvBtn) { exportCsv(csvBtn.dataset.type); return; }
     if (el.closest('[data-act="evcsv"]')) { exportEvCsv(); return; }
+    if (el.closest('[data-act="testmail"]')) {
+      try { const r = await api('crmTestMail'); notice('Prueba enviada a: ' + r.to.join(', ') + '. ' + r.note, 'ok'); }
+      catch (err) { notice(err.message, 'error'); }
+      return;
+    }
     const go = el.closest('[data-goto]');
     if (go) { const [t, id] = go.dataset.goto.split('|'); ui.open.add(t + id); return; }
 
@@ -317,6 +328,15 @@
         Object.assign(item, { estado, notas, actualizado: new Date().toISOString() });
         notice(`${id} guardado (${estado}).`, 'ok'); badges(); render();
       } catch (err) { notice(err.message, 'error'); el.disabled = false; }
+      return;
+    }
+    if (el.closest('[data-resend]')) {
+      const who = prompt('¿Qué correos reenvío para ' + id + '?\n1 = aviso a administradores\n2 = confirmación a ' + (item.email || 'la persona') + '\n3 = los dos', '3');
+      if (!who) return;
+      try {
+        const r = await api('crmResend', { type: t, id, who: who.trim() === '1' ? 'admins' : who.trim() === '2' ? 'cliente' : 'todos' });
+        notice('Correos reenviados a: ' + r.sent.join(', '), 'ok');
+      } catch (err) { notice(err.message, 'error'); }
       return;
     }
     if (el.closest('[data-del]')) {
