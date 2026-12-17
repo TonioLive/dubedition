@@ -185,7 +185,7 @@ function doPost(e) {
       case 'crmDelete':  requireRole_(body.key, 'admin'); return json_(crmDelete_(body.type, body.id));
       case 'crmImport':  requireRole_(body.key, 'admin'); return json_(crmImport_(body.type, body.rows));
       case 'crmSettings':requireRole_(body.key, 'admin'); return json_(crmSettings_(body.set));
-      case 'crmResend':  requireRole_(body.key, 'admin'); return json_(crmResend_(body.type, body.id, body.who));
+      case 'crmResend':  requireRole_(body.key, 'admin'); return json_(crmResend_(body.type, body.id, body.who, body.to));
       case 'crmTestMail':requireRole_(body.key, 'admin'); return json_(crmTestMail_());
       case 'cajaList':   requireRole_(body.key, 'admin'); return json_(cajaList_());
       case 'cajaSave':   requireRole_(body.key, 'admin'); return json_(cajaSave_(body.mov));
@@ -1178,8 +1178,8 @@ function crmTable_(def, o) {
   const fotos = (o.fotos || []).map(id => `<a href="https://drive.google.com/file/d/${id}/view"><img src="https://drive.google.com/thumbnail?id=${id}&sz=w400" width="180" style="border-radius:10px;margin:4px" alt="Foto"></a>`).join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:10px 0">${rows}</table>${fotos ? '<p>' + fotos + '</p>' : ''}`;
 }
-function crmNotifyAdmins_(type, o) {
-  const def = crmDef_(type), to = crmRecipients_(type);
+function crmNotifyAdmins_(type, o, only) {
+  const def = crmDef_(type), to = only ? String(only).split(/[,;\s]+/).filter(Boolean) : crmRecipients_(type);
   if (!to.length) return;
   const who = type === 'empresas' ? o.empresa : (o.nombre + (o.apellidos ? ' ' + o.apellidos : ''));
   const subj = { club: 'Nueva solicitud club', empresas: 'Nueva colaboración', pedidos: 'Nuevo pedido' }[type] + ' · ' + who + ' · ' + o.id;
@@ -1262,13 +1262,13 @@ function crmImport_(type, rows) {
 }
 
 /** Reenvía los correos de un registro (aviso a administradores y/o confirmación) */
-function crmResend_(type, id, who) {
+function crmResend_(type, id, who, to) {
   const { def, vals } = crmRows_(type);
   const r = vals.find(x => x[0] === id);
   if (!r) fail_('Registro no encontrado.');
   const o = crmObj_(def, r);
   const sent = [];
-  if (who !== 'cliente') { crmNotifyAdmins_(type, o); sent.push('administradores'); }
+  if (who !== 'cliente') { crmNotifyAdmins_(type, o, to); sent.push(to || 'administradores'); }
   if (who !== 'admins') { crmConfirm_(type, o); sent.push(o.email); }
   return { ok: true, sent };
 }
